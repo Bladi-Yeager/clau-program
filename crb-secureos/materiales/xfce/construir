@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+if [ "$#" != 3 ] || [ "$(id -u)" != 0 ]; then
+  echo "Uso como root en Linux: bash construir WM.iso DE-original.iso salida-Xfce.iso" >&2
+  exit 2
+fi
+here=$(cd "$(dirname "$0")" && pwd)
+wmiso=$(realpath "$1")
+deiso=$(realpath "$2")
+dest=$(realpath -m "$3")
+test -f "$wmiso" && test -f "$deiso" && test ! -e "$dest"
+w=$(mktemp -d /var/tmp/crb-xfce.XXXXXXXX)
+mkdir "$w/medio-wm" "$w/medio-de"
+trap 'for p in medio-wm medio-de; do mountpoint -q "$w/$p" && umount "$w/$p" || :; done' EXIT
+mount -o loop,ro "$wmiso" "$w/medio-wm"
+mount -o loop,ro "$deiso" "$w/medio-de"
+unsquashfs -no-progress -d "$w/wm" "$w/medio-wm/live/filesystem.squashfs"
+unsquashfs -no-progress -d "$w/de" "$w/medio-de/live/filesystem.squashfs" etc/skel
+bash "$here/instalar-paquetes" "$w"
+bash "$here/preparar" "$w" "$here/movimiento"
+bash "$here/crear-iso" "$w" "$wmiso" "$dest"
+
